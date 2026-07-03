@@ -1,0 +1,894 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Art Director utilizing AI to create tooling — generative interfaces, visual systems, and real-time creative control." />
+  <title>Colson Knight — Generative Design Tools</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --ink: #141414;
+      --muted: rgba(20, 20, 20, 0.62);
+      --line: rgba(20, 20, 20, 0.14);
+      --panel: rgba(244, 241, 234, 0.74);
+      --panel-solid: #f4f1ea;
+      --accent: #111111;
+      --shadow: 0 24px 90px rgba(0, 0, 0, 0.14);
+      --radius: 28px;
+      --font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 18% 15%, rgba(0, 0, 0, 0.05), transparent 29vw),
+        radial-gradient(circle at 82% 72%, rgba(0, 0, 0, 0.04), transparent 34vw),
+        var(--bg);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #lifeCanvas {
+      z-index: 0;
+      filter: contrast(1.05);
+    }
+
+    .grain {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      opacity: 0.18;
+      mix-blend-mode: multiply;
+      background-image:
+        repeating-radial-gradient(circle at 20% 20%, rgba(0, 0, 0, 0.13) 0 0.45px, transparent 0.55px 2.7px);
+    }
+
+    .frame {
+      pointer-events: none;
+      position: fixed;
+      inset: 22px;
+      z-index: 4;
+      border: 1px solid var(--line);
+      border-radius: calc(var(--radius) + 10px);
+    }
+
+    .splash {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: linear-gradient(180deg, rgba(244, 241, 234, 0.72), rgba(244, 241, 234, 0.38));
+      backdrop-filter: blur(18px) saturate(1.02);
+      transition: opacity 720ms cubic-bezier(.2, .8, .2, 1), transform 720ms cubic-bezier(.2, .8, .2, 1), visibility 720ms;
+    }
+
+    .splash.is-hidden {
+      opacity: 0;
+      transform: scale(1.018);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .splash-card {
+      width: min(940px, calc(100vw - 40px));
+      min-height: min(560px, calc(100vh - 40px));
+      display: grid;
+      align-content: space-between;
+      gap: 56px;
+      padding: clamp(28px, 5vw, 72px);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(244, 241, 234, 0.58);
+      box-shadow: var(--shadow);
+    }
+
+    .meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .meta span:last-child { text-align: right; }
+
+    h1 {
+      margin: 0;
+      max-width: 850px;
+      font-size: clamp(44px, 8vw, 108px);
+      line-height: 0.9;
+      letter-spacing: -0.085em;
+      font-weight: 760;
+    }
+
+    .intro-copy {
+      max-width: 720px;
+      margin: 22px 0 0;
+      font-size: clamp(18px, 2.2vw, 29px);
+      line-height: 1.17;
+      letter-spacing: -0.035em;
+      color: rgba(20, 20, 20, 0.78);
+      font-weight: 470;
+    }
+
+    .intro-copy strong {
+      color: var(--ink);
+      font-weight: 680;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    button, input, select {
+      font: inherit;
+    }
+
+    .button {
+      border: 1px solid rgba(20, 20, 20, 0.22);
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--bg);
+      padding: 14px 20px;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: transform 160ms ease, background 160ms ease, border-color 160ms ease;
+    }
+
+    .button:hover { transform: translateY(-1px); background: #000; }
+    .button:active { transform: translateY(0); }
+
+    .ghost-button {
+      background: rgba(244, 241, 234, 0.34);
+      color: var(--ink);
+    }
+
+    .ghost-button:hover { background: rgba(244, 241, 234, 0.72); }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+      letter-spacing: -0.01em;
+    }
+
+    .site-label {
+      position: fixed;
+      left: 38px;
+      top: 38px;
+      z-index: 5;
+      display: grid;
+      gap: 4px;
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 700ms ease, transform 700ms ease;
+      pointer-events: none;
+    }
+
+    .site-label.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .site-label b {
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .site-label span {
+      max-width: 300px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.2;
+    }
+
+    .control-toggle {
+      position: fixed;
+      right: 38px;
+      top: 38px;
+      z-index: 12;
+      opacity: 0;
+      transform: translateY(-8px);
+      pointer-events: none;
+      transition: opacity 700ms ease, transform 700ms ease;
+    }
+
+    .control-toggle.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .control-panel {
+      position: fixed;
+      right: 38px;
+      top: 92px;
+      z-index: 12;
+      width: min(360px, calc(100vw - 76px));
+      max-height: calc(100vh - 130px);
+      overflow: auto;
+      display: grid;
+      gap: 18px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: var(--panel);
+      backdrop-filter: blur(24px) saturate(1.1);
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(-10px) scale(0.98);
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 220ms ease, transform 220ms ease, visibility 220ms;
+    }
+
+    .control-panel.is-open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .panel-head b {
+      display: block;
+      font-size: 14px;
+      letter-spacing: -0.02em;
+    }
+
+    .panel-head p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .mini-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(20,20,20,.16);
+      border-radius: 999px;
+      min-width: 38px;
+      height: 38px;
+      padding: 0 12px;
+      background: rgba(244, 241, 234, 0.45);
+      cursor: pointer;
+    }
+
+    .mini-button:hover { background: rgba(244, 241, 234, 0.9); }
+
+    .control {
+      display: grid;
+      gap: 7px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: rgba(20, 20, 20, 0.68);
+    }
+
+    .control label output {
+      color: var(--ink);
+      letter-spacing: 0;
+      text-transform: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--ink);
+    }
+
+    select {
+      width: 100%;
+      border: 1px solid rgba(20,20,20,.16);
+      border-radius: 14px;
+      background: rgba(244, 241, 234, 0.55);
+      padding: 11px 12px;
+      color: var(--ink);
+    }
+
+    .button-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .small-note {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+      margin: 0;
+    }
+
+    .footer-note {
+      position: fixed;
+      left: 38px;
+      bottom: 34px;
+      z-index: 5;
+      max-width: 460px;
+      color: rgba(20, 20, 20, 0.56);
+      font-size: 12px;
+      line-height: 1.35;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 700ms ease, transform 700ms ease;
+      pointer-events: none;
+    }
+
+    .footer-note.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 720px) {
+      .frame { inset: 12px; border-radius: 24px; }
+      .splash { padding: 12px; }
+      .splash-card { width: calc(100vw - 24px); min-height: calc(100vh - 24px); padding: 26px; }
+      .meta { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .meta span:last-child { text-align: left; }
+      .site-label { left: 24px; top: 24px; right: 120px; }
+      .control-toggle { right: 24px; top: 24px; }
+      .control-panel { right: 14px; top: 78px; width: calc(100vw - 28px); max-height: calc(100vh - 92px); }
+      .footer-note { display: none; }
+      .actions { align-items: stretch; flex-direction: column; }
+      .button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="lifeCanvas" aria-label="Generative cellular automata canvas driven by the splash page text"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="frame" aria-hidden="true"></div>
+
+  <main class="splash" id="splash" aria-labelledby="headline">
+    <section class="splash-card">
+      <div class="meta">
+        <span>Cellular interface / text-seeded system</span>
+        <span>Inspired by Conway’s Game of Life</span>
+      </div>
+
+      <div>
+        <h1 id="headline">Creative tools with a pulse.</h1>
+        <p class="intro-copy" id="sourceText">
+          <strong>Hi, I’m an Art Director utilizing AI to create tooling.</strong><br />
+          Exploring custom visual systems, generative interfaces, and design tools built for real-time creative control.
+        </p>
+      </div>
+
+      <div class="actions">
+        <button class="button" id="enterButton">Enter the system</button>
+        <button class="button ghost-button" id="reshuffleButton">Reseed from copy</button>
+        <span class="hint">Press Enter to begin · C reveals controls after entry</span>
+      </div>
+    </section>
+  </main>
+
+  <div class="site-label" id="siteLabel" aria-hidden="true">
+    <b>Colson Knight</b>
+    <span>AI tooling, generative interfaces, and custom visual systems for real-time creative control.</span>
+  </div>
+
+  <button class="button ghost-button control-toggle" id="controlToggle" aria-expanded="false" aria-controls="controlPanel">Controls</button>
+
+  <aside class="control-panel" id="controlPanel" aria-label="Generative canvas controls">
+    <div class="panel-head">
+      <div>
+        <b>Life system controls</b>
+        <p>The exact homepage sentence acts as the seed: it shapes the grid, drives pulses, and modulates the automata over time.</p>
+      </div>
+      <button class="mini-button" id="closePanel" aria-label="Close controls">×</button>
+    </div>
+
+    <div class="control">
+      <label for="cellSize">Cell size <output id="cellSizeOut">7</output></label>
+      <input id="cellSize" type="range" min="4" max="14" step="1" value="7" />
+    </div>
+
+    <div class="control">
+      <label for="speed">Speed <output id="speedOut">34</output></label>
+      <input id="speed" type="range" min="8" max="72" step="1" value="34" />
+    </div>
+
+    <div class="control">
+      <label for="textGravity">Text gravity <output id="textGravityOut">0.18</output></label>
+      <input id="textGravity" type="range" min="0" max="0.55" step="0.01" value="0.18" />
+    </div>
+
+    <div class="control">
+      <label for="mutation">Mutation <output id="mutationOut">0.012</output></label>
+      <input id="mutation" type="range" min="0" max="0.045" step="0.001" value="0.012" />
+    </div>
+
+    <div class="control">
+      <label for="trail">Persistence <output id="trailOut">0.23</output></label>
+      <input id="trail" type="range" min="0.02" max="0.48" step="0.01" value="0.23" />
+    </div>
+
+    <div class="control">
+      <label for="mode">Seed mode</label>
+      <select id="mode">
+        <option value="copy">Copy silhouette</option>
+        <option value="word">Word pulses</option>
+        <option value="hash">Copy hash field</option>
+        <option value="classic">Classic random life</option>
+      </select>
+    </div>
+
+    <div class="button-row">
+      <button class="button ghost-button" id="pauseButton">Pause</button>
+      <button class="button ghost-button" id="resetButton">Reset</button>
+      <button class="button ghost-button" id="exportButton">Export PNG</button>
+      <button class="button ghost-button" id="invertButton">Invert</button>
+    </div>
+
+    <p class="small-note">Keys: Space pauses, R resets, C toggles this panel. Drag across the canvas to draw live cells.</p>
+  </aside>
+
+  <p class="footer-note" id="footerNote">The sentence is the hidden engine: its exact characters generate the seed, its silhouette becomes the attractor, and its words pulse back into the field over time.</p>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('lifeCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const splash = document.getElementById('splash');
+      const enterButton = document.getElementById('enterButton');
+      const reshuffleButton = document.getElementById('reshuffleButton');
+      const controlToggle = document.getElementById('controlToggle');
+      const controlPanel = document.getElementById('controlPanel');
+      const closePanel = document.getElementById('closePanel');
+      const siteLabel = document.getElementById('siteLabel');
+      const footerNote = document.getElementById('footerNote');
+      const sourceTextElement = document.getElementById('sourceText');
+
+      const ui = {
+        cellSize: document.getElementById('cellSize'),
+        speed: document.getElementById('speed'),
+        textGravity: document.getElementById('textGravity'),
+        mutation: document.getElementById('mutation'),
+        trail: document.getElementById('trail'),
+        mode: document.getElementById('mode'),
+        pause: document.getElementById('pauseButton'),
+        reset: document.getElementById('resetButton'),
+        export: document.getElementById('exportButton'),
+        invert: document.getElementById('invertButton')
+      };
+
+      const outputs = {
+        cellSize: document.getElementById('cellSizeOut'),
+        speed: document.getElementById('speedOut'),
+        textGravity: document.getElementById('textGravityOut'),
+        mutation: document.getElementById('mutationOut'),
+        trail: document.getElementById('trailOut')
+      };
+
+      const copy = sourceTextElement.textContent.replace(/\s+/g, ' ').trim();
+      const words = copy.split(' ').filter(Boolean);
+      const wordHashes = words.map((word, index) => hashString(`${word}-${index}-${copy}`));
+      const charCodes = Array.from(copy).map(char => char.charCodeAt(0));
+      const palette = {
+        bg: [244, 241, 234],
+        ink: [20, 20, 20],
+        warm: [112, 96, 72],
+        cool: [44, 58, 68]
+      };
+
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let width = 0;
+      let height = 0;
+      let cols = 0;
+      let rows = 0;
+      let cellSize = Number(ui.cellSize.value);
+      let grid = new Uint8Array(0);
+      let next = new Uint8Array(0);
+      let attractor = new Uint8Array(0);
+      let ages = new Uint8Array(0);
+      let running = true;
+      let entered = false;
+      let inverted = false;
+      let lastStep = 0;
+      let lastPulse = 0;
+      let pointerDown = false;
+      let generation = 0;
+      let pulseIndex = 0;
+      let seededHash = hashString(copy);
+
+      function hashString(str) {
+        let h = 2166136261;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+      }
+
+      function mulberry32(seed) {
+        return function() {
+          let t = seed += 0x6D2B79F5;
+          t = Math.imul(t ^ t >>> 15, t | 1);
+          t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+          return ((t ^ t >>> 14) >>> 0) / 4294967296;
+        };
+      }
+
+      let random = mulberry32(seededHash);
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = Math.floor(window.innerWidth);
+        height = Math.floor(window.innerHeight);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        setupGrid(true);
+      }
+
+      function setupGrid(keepMode = false) {
+        cellSize = Number(ui.cellSize.value);
+        cols = Math.ceil(width / cellSize);
+        rows = Math.ceil(height / cellSize);
+        grid = new Uint8Array(cols * rows);
+        next = new Uint8Array(cols * rows);
+        attractor = new Uint8Array(cols * rows);
+        ages = new Uint8Array(cols * rows);
+        buildTextAttractor();
+        seedGrid(keepMode ? ui.mode.value : 'copy');
+      }
+
+      function buildTextAttractor() {
+        const off = document.createElement('canvas');
+        off.width = cols;
+        off.height = rows;
+        const octx = off.getContext('2d', { willReadFrequently: true });
+        octx.fillStyle = '#000';
+        octx.fillRect(0, 0, cols, rows);
+        octx.fillStyle = '#fff';
+        octx.textAlign = 'center';
+        octx.textBaseline = 'middle';
+
+        const maxWidth = cols * 0.78;
+        const fontSize = Math.max(8, Math.min(cols / 11.5, rows / 6.2));
+        const lineHeight = fontSize * 1.14;
+        octx.font = `700 ${fontSize}px ui-sans-serif, system-ui, Helvetica, Arial`;
+
+        const lines = wrapText(octx, copy, maxWidth);
+        const startY = rows * 0.5 - ((lines.length - 1) * lineHeight) / 2;
+        lines.forEach((line, i) => {
+          octx.fillText(line, cols / 2, startY + i * lineHeight);
+        });
+
+        const image = octx.getImageData(0, 0, cols, rows).data;
+        for (let i = 0, p = 0; i < attractor.length; i++, p += 4) {
+          attractor[i] = image[p] > 24 ? 1 : 0;
+        }
+      }
+
+      function wrapText(octx, text, maxWidth) {
+        const tokens = text.split(' ');
+        const lines = [];
+        let line = '';
+        for (const token of tokens) {
+          const test = line ? `${line} ${token}` : token;
+          if (octx.measureText(test).width > maxWidth && line) {
+            lines.push(line);
+            line = token;
+          } else {
+            line = test;
+          }
+        }
+        if (line) lines.push(line);
+        return lines.slice(0, 7);
+      }
+
+      function seedGrid(mode = ui.mode.value) {
+        grid.fill(0);
+        ages.fill(0);
+        next.fill(0);
+        generation = 0;
+        pulseIndex = 0;
+        seededHash = hashString(`${copy}::${mode}`);
+        random = mulberry32(seededHash);
+
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const i = x + y * cols;
+            const n = noiseHash(x, y, seededHash);
+            let alive = false;
+
+            const charCode = charCodes[i % charCodes.length] || 0;
+            const charBias = (charCode % 11) / 110;
+
+            if (mode === 'copy') {
+              alive = attractor[i] ? random() > (0.22 - charBias) : random() > (0.962 - charBias * 0.15);
+            } else if (mode === 'word') {
+              alive = attractor[i] ? random() > (0.47 - charBias) : random() > 0.975;
+              if ((x + y + charCode) % 17 === 0) alive = random() > 0.84;
+            } else if (mode === 'hash') {
+              alive = n > (0.69 - charBias * 0.28) && (attractor[i] || random() > 0.87);
+            } else {
+              alive = random() > 0.73;
+            }
+
+            grid[i] = alive ? 1 : 0;
+            ages[i] = alive ? 1 + Math.floor(random() * 24) : 0;
+          }
+        }
+      }
+
+      function noiseHash(x, y, seed) {
+        let n = x * 374761393 + y * 668265263 + seed * 1442695041;
+        n = (n ^ (n >> 13)) * 1274126177;
+        return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+      }
+
+      function countNeighbors(x, y) {
+        let count = 0;
+        for (let oy = -1; oy <= 1; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            if (ox === 0 && oy === 0) continue;
+            const nx = (x + ox + cols) % cols;
+            const ny = (y + oy + rows) % rows;
+            count += grid[nx + ny * cols];
+          }
+        }
+        return count;
+      }
+
+      function step(timestamp) {
+        const interval = 1000 / Number(ui.speed.value);
+        if (!running || timestamp - lastStep < interval) return;
+        lastStep = timestamp;
+        generation++;
+
+        const textGravity = Number(ui.textGravity.value);
+        const mutation = Number(ui.mutation.value);
+        const mode = ui.mode.value;
+        const sentenceCode = charCodes[generation % charCodes.length] || 0;
+        const sentenceBias = ((sentenceCode % 9) - 4) / 1000;
+
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const i = x + y * cols;
+            const alive = grid[i] === 1;
+            const neighbors = countNeighbors(x, y);
+            let willLive = alive ? (neighbors === 2 || neighbors === 3) : neighbors === 3;
+
+            // The page copy becomes a hidden field that lightly bends the classic rule.
+            if (!alive && attractor[i] && random() < textGravity * (0.035 + sentenceBias)) willLive = true;
+            if (alive && attractor[i] && random() < textGravity * (0.01 + Math.max(0, sentenceBias * 0.5))) willLive = true;
+            if (random() < mutation * (0.018 + Math.abs(sentenceBias))) willLive = !willLive;
+
+            if (mode === 'word' && generation % 90 === 0 && attractor[i] && random() < 0.065) willLive = true;
+            if (mode === 'hash' && noiseHash(x + generation + sentenceCode, y - generation, seededHash) > 0.996) willLive = true;
+
+            next[i] = willLive ? 1 : 0;
+            ages[i] = willLive ? Math.min(255, ages[i] + 5) : Math.max(0, ages[i] - 9);
+          }
+        }
+
+        const temp = grid;
+        grid = next;
+        next = temp;
+
+        if (entered && timestamp - lastPulse > 3100) {
+          wordPulse();
+          lastPulse = timestamp;
+        }
+      }
+
+      function wordPulse() {
+        const wordIndex = pulseIndex % Math.max(1, words.length);
+        const word = words[wordIndex] || 'tooling';
+        const wordSeed = wordHashes[wordIndex] || seededHash;
+        pulseIndex += 1;
+
+        const strength = Math.max(4, Math.min(18, word.replace(/[^a-z0-9]/gi, '').length + 2));
+        const cx = Math.floor(((wordSeed & 1023) / 1023) * (cols * 0.64) + cols * 0.18) % cols;
+        const cy = Math.floor((((wordSeed >> 10) & 1023) / 1023) * (rows * 0.58) + rows * 0.21) % rows;
+        const porousness = 0.9 + ((wordSeed >> 20) & 15) / 30;
+
+        for (let y = -strength; y <= strength; y++) {
+          for (let x = -strength; x <= strength; x++) {
+            const dist = Math.sqrt(x * x + y * y);
+            if (dist > strength || random() < dist / (strength * porousness)) continue;
+            const px = (cx + x + cols) % cols;
+            const py = (cy + y + rows) % rows;
+            const i = px + py * cols;
+            grid[i] = 1;
+            ages[i] = 90 + Math.min(150, word.length * 7);
+          }
+        }
+      }
+
+      function draw() {
+        const fade = Number(ui.trail.value);
+        if (!inverted) {
+          ctx.fillStyle = `rgba(${palette.bg[0]}, ${palette.bg[1]}, ${palette.bg[2]}, ${fade})`;
+        } else {
+          ctx.fillStyle = `rgba(12, 12, 12, ${fade})`;
+        }
+        ctx.fillRect(0, 0, width, height);
+
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const i = x + y * cols;
+            const age = ages[i];
+            if (age <= 0) continue;
+
+            const a = Math.min(0.82, 0.16 + age / 260);
+            const attract = attractor[i];
+            const gx = x * cellSize;
+            const gy = y * cellSize;
+            const inset = grid[i] ? 1.1 : 2.2;
+            const size = Math.max(1, cellSize - inset * 2);
+
+            if (!inverted) {
+              if (attract) ctx.fillStyle = `rgba(${palette.ink[0]}, ${palette.ink[1]}, ${palette.ink[2]}, ${a})`;
+              else ctx.fillStyle = `rgba(${palette.cool[0]}, ${palette.cool[1]}, ${palette.cool[2]}, ${a * 0.5})`;
+            } else {
+              if (attract) ctx.fillStyle = `rgba(244, 241, 234, ${a})`;
+              else ctx.fillStyle = `rgba(180, 190, 185, ${a * 0.58})`;
+            }
+
+            ctx.fillRect(gx + inset, gy + inset, size, size);
+          }
+        }
+
+        if (!entered) drawPreEntryLabel();
+      }
+
+      function drawPreEntryLabel() {
+        ctx.save();
+        ctx.globalAlpha = 0.46;
+        ctx.fillStyle = inverted ? 'rgba(244,241,234,.62)' : 'rgba(20,20,20,.62)';
+        ctx.font = '12px ui-sans-serif, system-ui, Helvetica, Arial';
+        ctx.textAlign = 'center';
+        ctx.letterSpacing = '0.08em';
+        ctx.fillText('SENTENCE → SEED → CELLS', width / 2, height - 42);
+        ctx.restore();
+      }
+
+      function animate(timestamp) {
+        step(timestamp);
+        draw();
+        requestAnimationFrame(animate);
+      }
+
+      function enter() {
+        entered = true;
+        splash.classList.add('is-hidden');
+        siteLabel.classList.add('is-visible');
+        footerNote.classList.add('is-visible');
+        controlToggle.classList.add('is-visible');
+        canvas.focus?.();
+        wordPulse();
+      }
+
+      function togglePanel(force) {
+        const shouldOpen = typeof force === 'boolean' ? force : !controlPanel.classList.contains('is-open');
+        controlPanel.classList.toggle('is-open', shouldOpen);
+        controlToggle.setAttribute('aria-expanded', String(shouldOpen));
+      }
+
+      function drawAtPointer(event) {
+        const rect = canvas.getBoundingClientRect();
+        const x = Math.floor((event.clientX - rect.left) / cellSize);
+        const y = Math.floor((event.clientY - rect.top) / cellSize);
+        const radius = event.shiftKey ? 8 : 4;
+        for (let oy = -radius; oy <= radius; oy++) {
+          for (let ox = -radius; ox <= radius; ox++) {
+            if (Math.sqrt(ox * ox + oy * oy) > radius) continue;
+            const px = (x + ox + cols) % cols;
+            const py = (y + oy + rows) % rows;
+            const i = px + py * cols;
+            grid[i] = 1;
+            ages[i] = 160;
+          }
+        }
+      }
+
+      function exportPNG() {
+        const link = document.createElement('a');
+        link.download = 'text-driven-life-system.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      }
+
+      function syncOutputs() {
+        outputs.cellSize.value = ui.cellSize.value;
+        outputs.speed.value = ui.speed.value;
+        outputs.textGravity.value = Number(ui.textGravity.value).toFixed(2);
+        outputs.mutation.value = Number(ui.mutation.value).toFixed(3);
+        outputs.trail.value = Number(ui.trail.value).toFixed(2);
+      }
+
+      enterButton.addEventListener('click', enter);
+      reshuffleButton.addEventListener('click', () => seedGrid('copy'));
+      controlToggle.addEventListener('click', () => togglePanel());
+      closePanel.addEventListener('click', () => togglePanel(false));
+      ui.reset.addEventListener('click', () => seedGrid());
+      ui.pause.addEventListener('click', () => {
+        running = !running;
+        ui.pause.textContent = running ? 'Pause' : 'Resume';
+      });
+      ui.export.addEventListener('click', exportPNG);
+      ui.invert.addEventListener('click', () => { inverted = !inverted; });
+      ui.mode.addEventListener('change', () => seedGrid());
+
+      for (const input of [ui.cellSize, ui.speed, ui.textGravity, ui.mutation, ui.trail]) {
+        input.addEventListener('input', () => {
+          syncOutputs();
+          if (input === ui.cellSize) setupGrid(true);
+        });
+      }
+
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !entered) enter();
+        if (event.key.toLowerCase() === 'c' && entered) togglePanel();
+        if (event.key.toLowerCase() === 'r') seedGrid();
+        if (event.code === 'Space') {
+          event.preventDefault();
+          running = !running;
+          ui.pause.textContent = running ? 'Pause' : 'Resume';
+        }
+        if (event.key === 'Escape') togglePanel(false);
+      });
+
+      canvas.addEventListener('pointerdown', (event) => {
+        pointerDown = true;
+        drawAtPointer(event);
+      });
+      window.addEventListener('pointermove', (event) => {
+        if (!pointerDown) return;
+        drawAtPointer(event);
+      });
+      window.addEventListener('pointerup', () => { pointerDown = false; });
+      window.addEventListener('resize', resize, { passive: true });
+
+      syncOutputs();
+      resize();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
